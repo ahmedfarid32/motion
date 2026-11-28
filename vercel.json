@@ -4,7 +4,7 @@
   "functions": {
     "api/index.mjs": {
       "includeFiles": "{public/**,assets/**,references/**,node_modules/@fontsource/ibm-plex-sans-arabic/files/**}",
-      "excludeFiles": "{node_modules/ffmpeg-static/**,node_modules/playwright/**,node_modules/playwright-core/**,data/**}"
+      "excludeFiles": "{node_modules/ffmpeg-static/**,node_modules/playwright/**,node_modules/playwright-core/**,node_modules/@tabler/**,node_modules/healthicons/**,data/**}"
     }
   },
   "rewrites": [
