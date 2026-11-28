@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reel Studio v1 — استوديو الريلز العلمية</title>
+  <link rel="stylesheet" href="/api/fonts/custom.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <div>
+          <div class="brand-title">Reel Studio <span class="badge-v1">v1</span></div>
+          <div class="brand-sub">إنتاج ريلز «عارف ليه؟» العلمية بالعامية المصرية</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <select id="projectSelect" class="select-input" title="المشاريع المحفوظة"></select>
+        <button id="btnNewProject" class="btn btn-secondary">+ مشروع جديد</button>
+        <button id="btnOpenSettings" class="btn btn-ghost">⚙ الإعدادات</button>
+      </div>
+    </header>
+
+    <div id="vercelBanner" class="banner-info hidden">
+      وضع العرض السحابي (Vercel): يمكنك إنشاء السكريبت والستوري بورد ومعاينة المشاهد تفاعلياً في المتصفح. للتصيير النهائي إلى MP4 بـ Playwright و ffmpeg شغّل المشروع محلياً عبر <code>npm start</code>.
+    </div>
+
+    <main class="studio-grid">
+      <!-- Right Column (RTL first): Setup & Pipeline Controls -->
+      <section class="panel-main">
+        <!-- Project Config Card -->
+        <div class="card">
+          <div class="card-head">
+            <h2>إعداد الريل</h2>
+            <span id="projectIdTag" class="mono-tag">—</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="field full">
+              <label for="topicInput">الموضوع العلمي (TOPIC)</label>
+              <input id="topicInput" type="text" class="text-input" placeholder="مثال: ليه القهوة بتصحينا الصبح؟ أو ليه السما لونها أزرق؟" />
+            </div>
+
+            <div class="field">
+              <label>المدة المستهدفة</label>
+              <div class="duration-pills" id="durationPills">
+                <button type="button" class="pill-btn active" data-dur="10">10 ث</button>
+                <button type="button" class="pill-btn" data-dur="20">20 ث</button>
+                <button type="button" class="pill-btn" data-dur="30">30 ث</button>
+                <button type="button" class="pill-btn" data-dur="45">45 ث</button>
+                <button type="button" class="pill-btn" data-dur="60">60 ث</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label>مصدر التعليق الصوتي</label>
+              <div class="voice-toggle">
+                <label class="radio-pill">
+                  <input type="radio" name="voiceSource" value="tts" checked />
+                  <span>ElevenLabs TTS</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="voiceSource" value="upload" />
+                  <span>رفع ملف صوتي (Deepgram)</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="uploadAudioWrap" class="field full hidden">
+              <label for="audioFileInput">اختر ملف الصوت الخاص بك (MP3 / WAV / M4A)</label>
+              <div class="upload-row">
+                <input id="audioFileInput" type="file" accept="audio/*" class="file-input" />
+                <span id="uploadedFileLabel" class="muted-text">لم يتم رفع ملف بعد</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="approvals-bar">
+            <div class="approvals-title">سياسة الموافقة لكل مرحلة:</div>
+            <div class="approvals-grid" id="approvalsGrid"></div>
+          </div>
+
+          <div class="run-actions">
+            <button id="btnStartPipeline" class="btn btn-primary">▶ تشغيل خط الإنتاج</button>
+            <button id="btnCancelPipeline" class="btn btn-danger hidden">■ إيقاف التشغيل</button>
+          </div>
+        </div>
+
+        <!-- 5 Stages Stepper -->
+        <div class="stages-strip" id="stagesStrip"></div>
+
+        <!-- Stage Details & Editor Tabs -->
+        <div class="card stage-detail-card">
+          <div class="detail-header">
+            <div class="detail-title-row">
+              <h2 id="activeStageTitle">1. السكريبت (script)</h2>
+              <span id="activeStageBadge" class="status-badge status-idle">idle</span>
+            </div>
+            <div class="detail-actions">
+              <button id="btnApproveStage" class="btn btn-success hidden">✓ موافقة ومتابعة</button>
+              <button id="btnRerunStage" class="btn btn-secondary">↻ إعادة تشغيل المرحلة</button>
+              <button id="btnRerunSingle" class="btn btn-ghost">تشغيل هذه المرحلة فقط</button>
+            </div>
+          </div>
+
+          <!-- Streamed LLM output box -->
+          <div id="llmStreamWrap" class="stream-box hidden">
+            <div class="stream-label">بث النموذج اللغوي المباشر (SSE):</div>
+            <pre id="llmStreamPre" class="stream-pre"></pre>
+          </div>
+
+          <!-- Stage 1: Script Editor -->
+          <div id="pane-script" class="stage-pane">
+            <div class="field">
+              <label for="scriptTitleInput">العنوان (TITLE)</label>
+              <input id="scriptTitleInput" type="text" class="text-input" />
+            </div>
+            <div class="field">
+              <label for="scriptTextInput">نص السكريبت (SCRIPT) <span id="scriptWordCount" class="muted-text"></span></label>
+              <textarea id="scriptTextInput" rows="7" class="text-area"></textarea>
+            </div>
+            <div class="field">
+              <label for="scriptSourcesInput">المصادر (سطر لكل مصدر)</label>
+              <textarea id="scriptSourcesInput" rows="2" class="text-area"></textarea>
+            </div>
+            <div class="pane-footer">
+              <button id="btnSaveScript" class="btn btn-secondary">حفظ تعديلات السكريبت</button>
+            </div>
+          </div>
+
+          <!-- Stage 2: Voice -->
+          <div id="pane-voice" class="stage-pane hidden">
+            <div id="voiceInfoBox" class="info-box">لم يتم تجهيز الصوت بعد.</div>
+            <audio id="voicePlayer" controls class="audio-player hidden"></audio>
+          </div>
+
+          <!-- Stage 3: Timing (LCS + Weak Words) -->
+          <div id="pane-timing" class="stage-pane hidden">
+            <div id="timingSummary" class="info-box">لا توجد بيانات توقيت بعد.</div>
+            <div class="timing-table-wrap">
+              <table class="timing-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>الكلمة (من السكريبت)</th>
+                    <th>البداية</th>
+                    <th>النهاية</th>
+                    <th>نسبة LCS</th>
+                    <th>الحالة</th>
+                  </tr>
+                </thead>
+                <tbody id="timingTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Stage 4: Storyboard -->
+          <div id="pane-storyboard" class="stage-pane hidden">
+            <div id="storyboardSummary" class="info-box">لم يتم إنشاء الـ Storyboard بعد.</div>
+            <div id="scenesCardsGrid" class="scenes-grid"></div>
+            <div class="field" style="margin-top:12px;">
+              <label for="storyboardJsonInput">تحرير JSON (المشاهد والـ accents)</label>
+              <textarea id="storyboardJsonInput" rows="9" class="text-area mono-ltr"></textarea>
+            </div>
+            <div class="pane-footer">
+              <button id="btnSaveStoryboard" class="btn btn-secondary">حفظ وتصحيح الـ Storyboard</button>
+            </div>
+          </div>
+
+          <!-- Stage 5: Render -->
+          <div id="pane-render" class="stage-pane hidden">
+            <div id="renderProgressWrap" class="progress-wrap hidden">
+              <div class="progress-meta">
+                <span id="renderProgressLabel">جاري التصيير...</span>
+                <span id="renderProgressPct" class="mono-tag">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="renderProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
+            <div id="renderSummary" class="info-box">جاهز للتصيير بدقة 1080×1920 بمعدل 30 إطار/ثانية.</div>
+            <div class="pane-footer">
+              <a id="btnDownloadMp4" class="btn btn-success hidden" download="reel.mp4">⬇ تحميل الفيديو النهائي (MP4)</a>
+            </div>
+          </div>
+
+          <!-- Stage Live Logs -->
+          <div class="logs-box">
+            <div class="logs-head">سجل المرحلة المباشر</div>
+            <pre id="stageLogsPre" class="logs-pre">في انتظار التشغيل...</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Left Column: Live 9:16 Preview & Final Video -->
+      <aside class="panel-preview">
+        <div class="card preview-card">
+          <div class="card-head">
+            <h2>المعاينة الرأسية (9:16)</h2>
+            <div class="preview-tabs">
+              <button id="tabInteractivePreview" class="tab-pill active" type="button">معاينة تفاعلية</button>
+              <button id="tabLiveFrame" class="tab-pill" type="button">إطار التصيير</button>
+              <button id="tabFinalVideo" class="tab-pill" type="button">الفيديو النهائي</button>
+            </div>
+          </div>
+
+          <div class="phone-frame">
+            <!-- Interactive render.html iframe scaled to fit -->
+            <iframe id="previewIframe" src="/render.html" class="preview-iframe"></iframe>
+            <!-- Live SSE preview frame JPEG -->
+            <img id="liveFrameImg" class="live-frame-img hidden" alt="Live render preview" />
+            <!-- Final rendered MP4 -->
+            <video id="finalVideoPlayer" controls playsinline class="final-video hidden"></video>
+          </div>
+
+          <div id="scrubberBar" class="scrubber-bar">
+            <button id="btnPlayPreview" class="btn btn-secondary btn-sm" type="button">▶ تشغيل</button>
+            <input id="timeScrubber" type="range" min="0" max="10" step="0.033" value="0" class="range-input" />
+            <span id="timeReadout" class="mono-tag">0.00s</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>إعدادات API والخطوط</h3>
+        <button id="btnCloseSettings" class="btn btn-ghost">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h4>1. النموذج اللغوي (FreeLLMAPI / OpenAI-compatible)</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label for="setLlmBaseUrl">Base URL</label>
+              <input id="setLlmBaseUrl" type="text" class="text-input mono-ltr" placeholder="http://127.0.0.1:31415/v1" />
+            </div>
+            <div class="field">
+              <label for="setLlmModel">Model</label>
+              <input id="setLlmModel" type="text" class="text-input mono-ltr" placeholder="auto" />
+            </div>
+            <div class="field full">
+              <label for="setLlmApiKey">API Key (يظهر آخر 4 أحرف فقط بعد الحفظ)</label>
+              <input id="setLlmApiKey" type="password" class="text-input mono-ltr" placeholder="اختياري مع FreeLLMAPI المحلي" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h4>2. الصوت (ElevenLabs)</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label for="setElBaseUrl">ElevenLabs Base URL</label>
+              <input id="setElBaseUrl" type="text" class="text-input mono-ltr" />
+            </div>
+            <div class="field">
+              <label for="setElModelId">Model ID</label>
+              <input id="setElModelId" type="text" class="text-input mono-ltr" placeholder="eleven_multilingual_v2" />
+            </div>
+            <div class="field full">
+              <label for="setElApiKey">ElevenLabs API Key</label>
+              <input id="setElApiKey" type="password" class="text-input mono-ltr" />
+            </div>
+            <div class="field full">
+              <label for="setElVoiceSelect">الصوت المختار</label>
+              <div class="voice-load-row">
+                <select id="setElVoiceSelect" class="select-input mono-ltr" style="flex:1;"></select>
+                <button id="btnLoadVoices" type="button" class="btn btn-secondary">تحميل الأصوات (Load Voices)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h4>3. تفريغ الصوت المرفوع (Deepgram nova-3)</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label for="setDgBaseUrl">Deepgram Base URL</label>
+              <input id="setDgBaseUrl" type="text" class="text-input mono-ltr" />
+            </div>
+            <div class="field">
+              <label for="setDgApiKey">Deepgram API Key</label>
+              <input id="setDgApiKey" type="password" class="text-input mono-ltr" />
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h4>4. مجلد خطوط عربية مخصصة (Font Folder)</h4>
+          <div class="field">
+            <label for="setFontFolder">مسار المجلد على جهازك (TTF / OTF / WOFF2) — الافتراضي IBM Plex Sans Arabic</label>
+            <input id="setFontFolder" type="text" class="text-input mono-ltr" placeholder="C:\Fonts\Arabic" />
+          </div>
+          <div id="customFontsInfo" class="muted-text" style="margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <span id="settingsSaveMsg" class="muted-text"></span>
+        <button id="btnSaveSettings" class="btn btn-primary">حفظ الإعدادات</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
