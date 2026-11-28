@@ -92,6 +92,15 @@ body {
   font-size: 13px;
   margin-bottom: 16px;
 }
+.error-banner {
+  background: rgba(229, 83, 83, 0.16);
+  border: 1px solid rgba(229, 83, 83, 0.45);
+  color: #FFB4B4;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
 
 .studio-grid {
   display: grid;
@@ -239,6 +248,7 @@ body {
 .btn-danger { background: var(--danger); color: #fff; }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+/* Stages Strip */
 .stages-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -364,6 +374,7 @@ body {
   white-space: pre-wrap;
 }
 
+/* Preview Panel */
 .preview-card { position: sticky; top: 16px; }
 .preview-tabs { display: flex; gap: 4px; }
 .tab-pill {
@@ -415,6 +426,7 @@ body {
 }
 .range-input { flex: 1; accent-color: var(--accent); }
 
+/* Modal */
 .modal-backdrop {
   position: fixed;
   inset: 0;

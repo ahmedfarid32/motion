@@ -150,10 +150,12 @@ function renderProjectUI() {
   $('projectIdTag').textContent = p.id;
   $('topicInput').value = p.topic || '';
 
+  // Duration pills
   document.querySelectorAll('#durationPills .pill-btn').forEach((btn) => {
     btn.classList.toggle('active', Number(btn.dataset.dur) === Number(p.durationSec));
   });
 
+  // Voice source
   document.querySelectorAll('input[name="voiceSource"]').forEach((r) => {
     r.checked = r.value === (p.voiceSource || 'tts');
   });
@@ -172,6 +174,7 @@ function renderProjectUI() {
   renderApprovals(p);
   renderStagesStrip(p);
 
+  // Active stage header & controls
   const stMeta = STAGES.find((s) => s.key === selectedStage);
   const stState = p.stages[selectedStage] || { status: 'idle', log: [] };
   $('activeStageTitle').textContent = `${stMeta.label} (${selectedStage})`;
@@ -183,16 +186,27 @@ function renderProjectUI() {
   $('btnRerunStage').disabled = anyRunning;
   $('btnRerunSingle').disabled = anyRunning;
 
+  const errBanner = $('stageErrorBanner');
+  if (stState.status === 'error' && stState.error) {
+    errBanner.textContent = `خطأ في المرحلة: ${stState.error}`;
+    errBanner.classList.remove('hidden');
+  } else {
+    errBanner.classList.add('hidden');
+  }
+
+  // Show active stage pane
   for (const st of STAGES) {
     $(`pane-${st.key}`).classList.toggle('hidden', st.key !== selectedStage);
   }
 
+  // Pane: script
   $('scriptTitleInput').value = p.script?.title || '';
   $('scriptTextInput').value = p.script?.text || '';
   $('scriptSourcesInput').value = (p.script?.sources || []).join('\n');
   const wc = (p.script?.text || '').trim().split(/\s+/).filter(Boolean).length;
   $('scriptWordCount').textContent = wc ? `(${wc} كلمة)` : '';
 
+  // Pane: voice
   if (p.voice?.audioFile) {
     $('voiceInfoBox').textContent = `المصدر: ${p.voice.source || '—'} | المدة: ${(p.voice.durationSec || 0).toFixed(2)} ثانية | كلمات مرصودة: ${(p.voice.rawWords || []).length}`;
     const vp = $('voicePlayer');
@@ -203,6 +217,7 @@ function renderProjectUI() {
     $('voicePlayer').classList.add('hidden');
   }
 
+  // Pane: timing
   const words = p.timing?.words || [];
   if (words.length > 0) {
     $('timingSummary').textContent = `إجمالي الكلمات المتزامنة: ${words.length} | الكلمات الضعيفة (Flagged): ${p.timing.weakCount || 0}`;
@@ -223,6 +238,7 @@ function renderProjectUI() {
     $('timingTbody').innerHTML = '';
   }
 
+  // Pane: storyboard
   const scenes = p.storyboard?.scenes || [];
   const iconCount = Object.keys(p.storyboard?.icons || {}).length;
   if (scenes.length > 0) {
@@ -247,6 +263,7 @@ function renderProjectUI() {
     $('storyboardJsonInput').value = '';
   }
 
+  // Pane: render
   if (p.render?.videoFile) {
     $('renderSummary').textContent = `تم التصيير بنجاح: ${p.render.width}×${p.render.height} @ ${p.render.fps}fps (${p.render.durationSec.toFixed(2)} ثانية).`;
     const dl = $('btnDownloadMp4');
@@ -270,6 +287,7 @@ function renderProjectUI() {
     $('liveFrameImg').src = `/api/projects/${p.id}/files/${p.render.previewImage}`;
   }
 
+  // Logs
   const logLines = stState.log || [];
   $('stageLogsPre').textContent = logLines.length ? logLines.join('\n') : 'في انتظار التشغيل...';
   $('stageLogsPre').scrollTop = $('stageLogsPre').scrollHeight;
@@ -327,6 +345,7 @@ async function loadSettingsUI() {
   }
 }
 
+// Interactive Preview Scrubber Loop
 function stepPreviewPlay(ts) {
   if (!previewPlaying) return;
   if (!previewLastTs) previewLastTs = ts;
@@ -344,6 +363,7 @@ function stepPreviewPlay(ts) {
   previewRaf = requestAnimationFrame(stepPreviewPlay);
 }
 
+// Event Bindings
 function bindEvents() {
   $('projectSelect').addEventListener('change', async (e) => {
     await refreshProjects(e.target.value);
@@ -485,6 +505,7 @@ function bindEvents() {
     }
   });
 
+  // Preview Tabs & Scrubber
   $('tabInteractivePreview').addEventListener('click', () => setPreviewTab('interactive'));
   $('tabLiveFrame').addEventListener('click', () => setPreviewTab('frame'));
   $('tabFinalVideo').addEventListener('click', () => setPreviewTab('video'));
@@ -510,6 +531,7 @@ function bindEvents() {
     }
   });
 
+  // Settings Modal
   $('btnOpenSettings').addEventListener('click', async () => {
     await loadSettingsUI();
     $('settingsSaveMsg').textContent = '';
@@ -548,6 +570,7 @@ function bindEvents() {
 
   $('btnLoadVoices').addEventListener('click', async () => {
     try {
+      // Save key first if user just typed it
       await api('/api/settings', {
         method: 'PUT',
         body: JSON.stringify({

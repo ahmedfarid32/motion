@@ -1,5 +1,9 @@
 import { loadSettings } from '../config.mjs';
 
+/**
+ * Stateful stream filter that strips <think>...</think> blocks even when
+ * opening or closing tags are split across SSE chunks.
+ */
 export class ThinkStreamFilter {
   constructor() {
     this.inThink = false;
@@ -67,25 +71,16 @@ export function stripThinkBlocks(text) {
   return text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/<\/?think>/gi, '').trim();
 }
 
-export async function streamChatCompletion({
+async function singleChatAttempt({
+  url,
+  headers,
+  model,
   messages,
-  temperature = 0.7,
-  maxTokens = 2048,
+  temperature,
+  maxTokens,
   onDelta,
   signal
 }) {
-  const settings = loadSettings();
-  const baseUrl = (settings.llmBaseUrl || 'http://127.0.0.1:31415/v1').replace(/\/+$/, '');
-  const url = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
-  const model = settings.llmModel || 'auto';
-
-  const headers = {
-    'Content-Type': 'application/json'
-  };
-  if (settings.llmApiKey) {
-    headers['Authorization'] = `Bearer ${settings.llmApiKey}`;
-  }
-
   let res;
   try {
     res = await fetch(url, {
@@ -110,7 +105,10 @@ export async function streamChatCompletion({
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`LLM request failed (${res.status}): ${errText.slice(0, 400)}`);
+    const err = new Error(`LLM request failed (${res.status}): ${errText.slice(0, 400)}`);
+    err.status = res.status;
+    err.retryable = res.status >= 500 || res.status === 429;
+    throw err;
   }
 
   const contentType = res.headers.get('content-type') || '';
@@ -119,15 +117,20 @@ export async function streamChatCompletion({
     const raw = json?.choices?.[0]?.message?.content || '';
     const clean = stripThinkBlocks(raw);
     if (onDelta && clean) onDelta(clean);
-    return clean;
+    return { clean, rawLen: raw.length, finishReason: json?.choices?.[0]?.finish_reason || null };
   }
 
   if (contentType.includes('application/json')) {
     const json = await res.json();
+    if (json?.error) {
+      const err = new Error(`LLM error: ${json.error.message || JSON.stringify(json.error)}`);
+      err.retryable = true;
+      throw err;
+    }
     const raw = json?.choices?.[0]?.message?.content || '';
     const clean = stripThinkBlocks(raw);
     if (onDelta && clean) onDelta(clean);
-    return clean;
+    return { clean, rawLen: raw.length, finishReason: json?.choices?.[0]?.finish_reason || null };
   }
 
   const reader = res.body.getReader();
@@ -135,6 +138,8 @@ export async function streamChatCompletion({
   const filter = new ThinkStreamFilter();
   let sseBuffer = '';
   let fullClean = '';
+  let rawLen = 0;
+  let finishReason = null;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -150,18 +155,30 @@ export async function streamChatCompletion({
       const dataStr = line.slice(5).trim();
       if (dataStr === '[DONE]') continue;
 
+      let parsed;
       try {
-        const parsed = JSON.parse(dataStr);
-        const delta = parsed?.choices?.[0]?.delta?.content;
-        if (typeof delta === 'string' && delta.length > 0) {
-          const cleanChunk = filter.push(delta);
-          if (cleanChunk) {
-            fullClean += cleanChunk;
-            if (onDelta) onDelta(cleanChunk);
-          }
-        }
+        parsed = JSON.parse(dataStr);
       } catch {
-        // ignore partial/malformed SSE comment lines
+        continue;
+      }
+
+      if (parsed?.error) {
+        const msg = parsed.error.message || JSON.stringify(parsed.error);
+        const err = new Error(`خطأ من النموذج اللغوي: ${msg}`);
+        err.retryable = true;
+        throw err;
+      }
+
+      const choice = parsed?.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      const delta = choice?.delta?.content;
+      if (typeof delta === 'string' && delta.length > 0) {
+        rawLen += delta.length;
+        const cleanChunk = filter.push(delta);
+        if (cleanChunk) {
+          fullClean += cleanChunk;
+          if (onDelta) onDelta(cleanChunk);
+        }
       }
     }
   }
@@ -172,5 +189,68 @@ export async function streamChatCompletion({
     if (onDelta) onDelta(tail);
   }
 
-  return fullClean.trim();
+  return { clean: fullClean.trim(), rawLen, finishReason };
+}
+
+/**
+ * Stream OpenAI-compatible /chat/completions with <think> block stripping
+ * and automatic retry on transient 5xx/429 or empty thinking-truncated output.
+ */
+export async function streamChatCompletion({
+  messages,
+  temperature = 0.7,
+  maxTokens = 4096,
+  onDelta,
+  onReset,
+  signal
+}) {
+  const settings = loadSettings();
+  const baseUrl = (settings.llmBaseUrl || 'http://127.0.0.1:31415/v1').replace(/\/+$/, '');
+  const url = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+  const model = settings.llmModel || 'auto';
+
+  const headers = {
+    'Content-Type': 'application/json'
+  };
+  if (settings.llmApiKey) {
+    headers['Authorization'] = `Bearer ${settings.llmApiKey}`;
+  }
+
+  const maxAttempts = 2;
+  let lastErr = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (signal?.aborted) throw new Error('Cancelled');
+    if (attempt > 1 && onReset) onReset();
+    try {
+      const result = await singleChatAttempt({
+        url,
+        headers,
+        model,
+        messages,
+        temperature,
+        maxTokens,
+        onDelta,
+        signal
+      });
+      if (result.clean) {
+        return result.clean;
+      }
+      const reason =
+        result.rawLen > 0
+          ? `استنفد النموذج حد الرموز داخل <think> (finish_reason=${result.finishReason || 'unknown'})`
+          : `أرجع النموذج استجابة فارغة (finish_reason=${result.finishReason || 'unknown'})`;
+      lastErr = new Error(reason);
+      lastErr.retryable = true;
+    } catch (err) {
+      if (err.message === 'Cancelled' || signal?.aborted) throw err;
+      lastErr = err;
+      if (!err.retryable || attempt >= maxAttempts) {
+        throw err;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 600));
+  }
+
+  throw lastErr || new Error('فشل الاتصال بالنموذج اللغوي.');
 }

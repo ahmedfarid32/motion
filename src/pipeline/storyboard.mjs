@@ -222,7 +222,7 @@ ${schemaDoc}
       { role: 'user', content: pass1Prompt }
     ],
     temperature: 0.45,
-    maxTokens: 1800,
+    maxTokens: 4096,
     signal,
     onDelta: (chunk) => {
       pass1Stream += chunk;
@@ -258,7 +258,7 @@ ${JSON.stringify(draftRepaired, null, 2)}
         { role: 'user', content: pass2Prompt }
       ],
       temperature: 0.35,
-      maxTokens: 1800,
+      maxTokens: 4096,
       signal,
       onDelta: (chunk) => {
         pass2Stream += chunk;

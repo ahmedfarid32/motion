@@ -62,8 +62,11 @@ ${styleGuide}`;
       { role: 'user', content: userPrompt }
     ],
     temperature: 0.7,
-    maxTokens: 1400,
+    maxTokens: 4096,
     signal,
+    onReset: () => {
+      streamed = '';
+    },
     onDelta: (chunk) => {
       streamed += chunk;
       emitProjectEvent(projectId, 'llm', {
