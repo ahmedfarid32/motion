@@ -3,16 +3,25 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { handleRequest } from '../src/app-handler.mjs';
-import { ROOT_DIR, saveSettings } from '../src/config.mjs';
-import { getFfmpegPath, probeDurationSec } from '../src/lib/media.mjs';
-import { getProjectDir } from '../src/store.mjs';
-import { startMockServer } from './mock-apis.mjs';
 
 const MOCK_PORT = 4399;
 const APP_PORT = 4311;
 const APP_URL = `http://127.0.0.1:${APP_PORT}`;
 const MOCK_URL = `http://127.0.0.1:${MOCK_PORT}`;
+
+// Isolate E2E test data/settings so we NEVER overwrite user data/settings.json
+process.env.REEL_STUDIO_DATA_DIR = path.resolve('data', 'test-e2e-data');
+process.env.PORT = String(APP_PORT);
+process.env.FORCE_ENV_APIS = '1';
+process.env.LLM_BASE_URL = `${MOCK_URL}/v1`;
+process.env.ELEVENLABS_BASE_URL = MOCK_URL;
+process.env.DEEPGRAM_BASE_URL = MOCK_URL;
+
+const { handleRequest } = await import('../src/app-handler.mjs');
+const { ROOT_DIR, saveSettings } = await import('../src/config.mjs');
+const { getFfmpegPath, probeDurationSec } = await import('../src/lib/media.mjs');
+const { getProjectDir } = await import('../src/store.mjs');
+const { startMockServer } = await import('./mock-apis.mjs');
 
 async function api(p, opts = {}) {
   const res = await fetch(`${APP_URL}${p}`, {
@@ -39,12 +48,6 @@ async function waitForStage(projectId, stage, targets, timeoutMs = 120000) {
 }
 
 async function main() {
-  process.env.PORT = String(APP_PORT);
-  process.env.FORCE_ENV_APIS = '1';
-  process.env.LLM_BASE_URL = `${MOCK_URL}/v1`;
-  process.env.ELEVENLABS_BASE_URL = MOCK_URL;
-  process.env.DEEPGRAM_BASE_URL = MOCK_URL;
-
   const mockSrv = await startMockServer(MOCK_PORT);
   const appSrv = http.createServer((req, res) => handleRequest(req, res, { serverUrl: APP_URL }));
   await new Promise((r) => appSrv.listen(APP_PORT, '127.0.0.1', r));

@@ -6,12 +6,13 @@ import { appendStageLog, emitProjectEvent, loadProject, saveProject } from '../s
 
 export function parseScriptOutput(raw) {
   const text = String(raw || '').trim();
-  const titleMatch = text.match(/TITLE\s*:\s*(.+)/i);
-  const scriptMatch = text.match(/SCRIPT\s*:\s*([\s\S]*?)(?=\n\s*SOURCES\s*:|$)/i);
-  const sourcesMatch = text.match(/SOURCES\s*:\s*([\s\S]*)$/i);
+  const titleMatch = text.match(/(?:^|\n)\s*(?:#+\s*|\*{1,2})?TITLE\s*(?:\*{1,2})?\s*:\s*(?:\*{1,2})?\s*(.+)/i);
+  const scriptMatch = text.match(/(?:^|\n)\s*(?:#+\s*|\*{1,2})?SCRIPT\s*(?:\*{1,2})?\s*:\s*(?:\*{1,2})?\s*([\s\S]*?)(?=\n\s*(?:#+\s*|\*{1,2})?SOURCES\s*(?:\*{1,2})?\s*:|$)/i);
+  const sourcesMatch = text.match(/(?:^|\n)\s*(?:#+\s*|\*{1,2})?SOURCES\s*(?:\*{1,2})?\s*:\s*(?:\*{1,2})?\s*([\s\S]*)$/i);
 
-  const title = titleMatch ? titleMatch[1].trim() : '';
+  const title = titleMatch ? titleMatch[1].replace(/\*{1,2}$/, '').trim() : '';
   let scriptBody = scriptMatch ? scriptMatch[1].trim() : text;
+  // Clean stray markdown fences if LLM wrapped output
   scriptBody = scriptBody.replace(/^```[\w]*\n?/g, '').replace(/\n?```$/g, '').trim();
 
   const sourcesRaw = sourcesMatch ? sourcesMatch[1].trim() : '';

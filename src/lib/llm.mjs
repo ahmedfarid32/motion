@@ -86,18 +86,27 @@ export async function streamChatCompletion({
     headers['Authorization'] = `Bearer ${settings.llmApiKey}`;
   }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    signal,
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature,
-      max_tokens: maxTokens,
-      stream: true
-    })
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      signal,
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+        stream: true
+      })
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError' || signal?.aborted) {
+      throw new Error('Cancelled');
+    }
+    const detail = err?.cause?.code || err?.cause?.message || err?.message || 'Network error';
+    throw new Error(`تعذر الاتصال بخادم النموذج اللغوي (${url}): ${detail}`);
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');

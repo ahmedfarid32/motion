@@ -7,7 +7,9 @@ export const ROOT_DIR = path.resolve(__dirname, '..');
 export const IS_VERCEL = Boolean(process.env.VERCEL);
 export const DATA_DIR = IS_VERCEL
   ? path.join('/tmp', 'reel-studio-data')
-  : path.join(ROOT_DIR, 'data');
+  : process.env.REEL_STUDIO_DATA_DIR
+    ? path.resolve(process.env.REEL_STUDIO_DATA_DIR)
+    : path.join(ROOT_DIR, 'data');
 export const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 export const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 

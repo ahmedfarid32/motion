@@ -2,14 +2,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { handleRequest } from '../src/app-handler.mjs';
-import { ROOT_DIR } from '../src/config.mjs';
-import { extractProjectIcons } from '../src/lib/icons.mjs';
-import { alignWordsToScript } from '../src/lib/lcs.mjs';
-import { getFfmpegPath } from '../src/lib/media.mjs';
-import { runRenderStage } from '../src/pipeline/render.mjs';
-import { SCENE_TEMPLATES } from '../src/pipeline/storyboard.mjs';
-import { createProject, getProjectDir, saveProject } from '../src/store.mjs';
+
+process.env.REEL_STUDIO_DATA_DIR = path.resolve('data', 'test-templates-data');
+
+const { handleRequest } = await import('../src/app-handler.mjs');
+const { ROOT_DIR } = await import('../src/config.mjs');
+const { extractProjectIcons } = await import('../src/lib/icons.mjs');
+const { alignWordsToScript } = await import('../src/lib/lcs.mjs');
+const { getFfmpegPath } = await import('../src/lib/media.mjs');
+const { runRenderStage } = await import('../src/pipeline/render.mjs');
+const { SCENE_TEMPLATES } = await import('../src/pipeline/storyboard.mjs');
+const { createProject, getProjectDir, saveProject } = await import('../src/store.mjs');
 
 const PORT = 4312;
 const SERVER_URL = `http://127.0.0.1:${PORT}`;
