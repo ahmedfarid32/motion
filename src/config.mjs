@@ -13,6 +13,10 @@ export const DATA_DIR = IS_VERCEL
 export const PROJECTS_DIR = path.join(DATA_DIR, 'projects');
 export const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
 
+/**
+ * Parse a .env file into key/value pairs without external dependencies.
+ * Existing process.env values take precedence.
+ */
 export function loadDotEnv(envPath = path.join(ROOT_DIR, '.env')) {
   if (!fs.existsSync(envPath)) return;
   const raw = fs.readFileSync(envPath, 'utf8');
@@ -44,7 +48,7 @@ export function getEnvDefaults() {
     llmApiKey: process.env.LLM_API_KEY || '',
     elevenlabsBaseUrl: process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io',
     elevenlabsApiKey: process.env.ELEVENLABS_API_KEY || '',
-    elevenlabsVoiceId: process.env.ELEVENLABS_VOICE_ID || '',
+    elevenlabsVoiceId: process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb',
     elevenlabsModelId: process.env.ELEVENLABS_MODEL_ID || 'eleven_multilingual_v2',
     deepgramBaseUrl: process.env.DEEPGRAM_BASE_URL || 'https://api.deepgram.com',
     deepgramApiKey: process.env.DEEPGRAM_API_KEY || '',
@@ -67,11 +71,13 @@ export function loadSettings() {
     if (v !== undefined && v !== null && v !== '') {
       merged[k] = v;
     } else if (k in defaults && v === '') {
+      // Allow explicit empty string override only when stored explicitly
       if (Object.prototype.hasOwnProperty.call(stored, k)) {
         merged[k] = defaults[k] || '';
       }
     }
   }
+  // Ensure env overrides always win if set dynamically (e.g. during E2E tests)
   if (process.env.FORCE_ENV_APIS === '1') {
     if (process.env.LLM_BASE_URL) merged.llmBaseUrl = process.env.LLM_BASE_URL;
     if (process.env.ELEVENLABS_BASE_URL) merged.elevenlabsBaseUrl = process.env.ELEVENLABS_BASE_URL;
@@ -127,6 +133,7 @@ export function saveSettings(patch) {
     }
   }
 
+  // Secret fields: ignore masked placeholders like "••••••••1234"; allow "__CLEAR__" or empty explicit clear flag
   const secretKeys = ['llmApiKey', 'elevenlabsApiKey', 'deepgramApiKey'];
   for (const key of secretKeys) {
     if (patch[key] === '__CLEAR__') {

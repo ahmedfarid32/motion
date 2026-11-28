@@ -581,7 +581,11 @@ function bindEvents() {
       const data = await api('/api/voices');
       const sel = $('setElVoiceSelect');
       sel.innerHTML = (data.voices || [])
-        .map((v) => `<option value="${v.voice_id}">${v.name} (${v.category})</option>`)
+        .map((v) => {
+          const isFree = v.category === 'premade' || v.category === 'default';
+          const tag = isFree ? '✓ متاح مجاناً' : '★ باقة مدفوعة';
+          return `<option value="${v.voice_id}">${v.name} (${tag})</option>`;
+        })
         .join('');
       $('settingsSaveMsg').textContent = `✓ تم تحميل ${data.voices.length} صوت`;
     } catch (err) {

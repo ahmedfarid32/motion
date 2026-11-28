@@ -4,6 +4,9 @@ import { loadSettings } from '../config.mjs';
 import { convertAudioToMp3, probeDurationSec } from '../lib/media.mjs';
 import { appendStageLog, getProjectDir, loadProject, saveProject } from '../store.mjs';
 
+/**
+ * Convert ElevenLabs character-level alignment object into word-level timings.
+ */
 export function charsToWords(alignment) {
   if (!alignment || !Array.isArray(alignment.characters)) return [];
   const chars = alignment.characters;
@@ -64,13 +67,22 @@ export async function fetchElevenLabsVoices() {
     throw new Error(`فشل جلب الأصوات من ElevenLabs (${res.status}): ${t.slice(0, 300)}`);
   }
   const json = await res.json();
-  return (json.voices || []).map((v) => ({
+  const voices = (json.voices || []).map((v) => ({
     voice_id: v.voice_id,
     name: v.name,
     category: v.category || 'premade',
     labels: v.labels || {},
     preview_url: v.preview_url || null
   }));
+  // Sort premade voices first so free plans have compatible voices at the top
+  voices.sort((a, b) => {
+    const aPre = a.category === 'premade' || a.category === 'default';
+    const bPre = b.category === 'premade' || b.category === 'default';
+    if (aPre && !bPre) return -1;
+    if (!aPre && bPre) return 1;
+    return a.name.localeCompare(b.name);
+  });
+  return voices;
 }
 
 async function generateWithElevenLabs(project, settings, signal) {
@@ -79,9 +91,11 @@ async function generateWithElevenLabs(project, settings, signal) {
   }
   let voiceId = settings.elevenlabsVoiceId;
   if (!voiceId) {
+    // Try loading first available premade voice automatically
     const voices = await fetchElevenLabsVoices();
     if (!voices.length) throw new Error('لم يتم اختيار صوت ElevenLabs ولا توجد أصوات متاحة.');
-    voiceId = voices[0].voice_id;
+    const premade = voices.find((v) => v.category === 'premade' || v.category === 'default');
+    voiceId = premade ? premade.voice_id : voices[0].voice_id;
   }
 
   const baseUrl = (settings.elevenlabsBaseUrl || 'https://api.elevenlabs.io').replace(/\/+$/, '');
@@ -89,7 +103,7 @@ async function generateWithElevenLabs(project, settings, signal) {
 
   appendStageLog(project.id, 'voice', `إرسال النص إلى ElevenLabs (الصوت: ${voiceId})...`);
 
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     method: 'POST',
     signal,
     headers: {
@@ -110,7 +124,56 @@ async function generateWithElevenLabs(project, settings, signal) {
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`فشل ElevenLabs TTS (${res.status}): ${errText.slice(0, 400)}`);
+    const isLibraryVoicePlanError =
+      res.status === 402 &&
+      (errText.includes('library voices') ||
+        errText.includes('paid_plan_required') ||
+        errText.includes('Free users cannot use library voices'));
+
+    if (isLibraryVoicePlanError) {
+      const fallbackVoiceId = 'JBFqnCBsd6RMkjVDRZzb'; // George (premade voice supported on free accounts)
+      if (voiceId !== fallbackVoiceId) {
+        appendStageLog(
+          project.id,
+          'voice',
+          `تنبيه: الصوت المحدد (${voiceId}) صوت مكتبة يتطلب باقة مدفوعة في ElevenLabs. جاري التبديل تلقائياً للصوت الجاهز المجاني (George)...`
+        );
+        const fallbackUrl = `${baseUrl}/v1/text-to-speech/${encodeURIComponent(fallbackVoiceId)}/with-timestamps`;
+        const fbRes = await fetch(fallbackUrl, {
+          method: 'POST',
+          signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'xi-api-key': settings.elevenlabsApiKey
+          },
+          body: JSON.stringify({
+            text: project.script.text,
+            model_id: settings.elevenlabsModelId || 'eleven_multilingual_v2',
+            voice_settings: {
+              stability: 0.45,
+              similarity_boost: 0.78,
+              style: 0.25,
+              use_speaker_boost: true
+            }
+          })
+        });
+        if (fbRes.ok) {
+          res = fbRes;
+          voiceId = fallbackVoiceId;
+        } else {
+          const fbErr = await fbRes.text().catch(() => '');
+          throw new Error(
+            `فشل ElevenLabs TTS (${res.status}): حسابك المجاني لا يدعم أصوات المكتبة، وفشلت محاولة البديل المجاني: ${fbErr.slice(0, 300)}`
+          );
+        }
+      } else {
+        throw new Error(
+          `فشل ElevenLabs TTS (402): حسابك المجاني في ElevenLabs لا يدعم هذا الصوت. يرجى اختيار صوت جاهز (Premade) أو رفع ملف صوتي.`
+        );
+      }
+    } else {
+      throw new Error(`فشل ElevenLabs TTS (${res.status}): ${errText.slice(0, 400)}`);
+    }
   }
 
   const data = await res.json();
